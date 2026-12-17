@@ -244,14 +244,49 @@ def parse_pharmacy_page(pharmacy, soup):
 
   return price, original_price, in_stock, promo_note
 
+HEADERS_BASE = {
+    "Accept": (
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
+    ),
+    "Accept-Language": "cs-CZ,cs;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Accept-Encoding": "gzip, deflate, br",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+    "Cache-Control": "max-age=0",
+}
+
+IMPERSONATE_PROFILES = ["chrome124", "chrome120", "safari17_0"]
+
 
 def fetch_with_retry(url, max_retries=3):
-  """Stáhne stránku s automatickým opakováním při výpadku nebo timeoutu (např. Dr. Max)."""
+  """Stáhne stránku s realistickými hlavičkami a střídáním TLS profilů."""
   last_error = None
   for attempt in range(1, max_retries + 1):
+    profile = IMPERSONATE_PROFILES[(attempt - 1) % len(IMPERSONATE_PROFILES)]
     try:
-      resp = cffi_requests.get(url, impersonate="chrome", timeout=30)
-      return resp, None
+      resp = cffi_requests.get(
+          url,
+          headers=HEADERS_BASE,
+          impersonate=profile,
+          timeout=30,
+          allow_redirects=True,
+      )
+      if resp.status_code == 200:
+        return resp, None
+      last_error = f"HTTP_{resp.status_code}"
+      if resp.status_code in (403, 429, 503) and attempt < max_retries:
+        wait_sec = random.uniform(3.0, 6.0)
+        print(
+            f"[{last_error}, zkouším profil {profile} po {wait_sec:.0f}s"
+            f" ({attempt}/{max_retries})] ",
+            end="",
+        )
+        time.sleep(wait_sec)
+        continue
+      return resp, last_error
     except Exception as e:
       last_error = e
       if attempt < max_retries:
@@ -263,6 +298,7 @@ def fetch_with_retry(url, max_retries=3):
         )
         time.sleep(wait_sec)
   return None, last_error
+
 
 
 def run_scraper():
