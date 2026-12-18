@@ -49,9 +49,7 @@ def load_data():
   if not os.path.exists(HISTORY_CSV):
     return pd.DataFrame()
   df = pd.read_csv(HISTORY_CSV, sep=";")
-  df["date_dt"] = pd.to_datetime(
-      df["date"], dayfirst=True, errors="coerce"
-  ).fillna(pd.to_datetime(df["date"], errors="coerce"))
+  df["date_dt"] = pd.to_datetime(df["date"], format="mixed", dayfirst=True, errors="coerce")
   df["date_str"] = df["date_dt"].dt.strftime("%d.%m.%Y")
   df["price_czk"] = pd.to_numeric(df["price_czk"], errors="coerce")
   if "original_price_czk" in df.columns:
